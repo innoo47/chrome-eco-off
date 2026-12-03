@@ -1,4 +1,4 @@
-// chrome-eco-off: 크롬(chrome.exe) 프로세스에 효율성 모드가 켜지면 2초 안에 다시 끈다.
+// chrome-eco-off: 크롬(chrome.exe) 프로세스에 효율성 모드가 켜지면 0.1초 안에 다시 끈다.
 // - 창 없이 백그라운드에서 조용히 동작
 // - 한 번 더 실행하면 "끌까요?"를 물어보고 종료
 // 윈도우 헤더 없이 빌드하기 위해 필요한 선언만 직접 적었다.
@@ -66,7 +66,11 @@ IMPORT int MessageBoxW(HWND hwnd, const WCHAR *text, const WCHAR *caption, UINT 
 #define MB_ICONQUESTION 0x20
 #define IDYES 6
 
-#define CHECK_INTERVAL_MS 2000
+#define FIX_INTERVAL_MS 100      // 찾아 둔 크롬 프로세스의 효율성 모드를 다시 끄는 간격
+#define SCAN_EVERY_TICKS 10      // 새 크롬 프로세스 찾기: 100ms x 10 = 1초마다
+#define MAX_PROCS 256
+#define SYNCHRONIZE 0x00100000
+#define WAIT_TIMEOUT 0x102
 
 static const WCHAR EVENT_NAME[] = L"Local\\ChromeEcoOff_Exit";
 static const WCHAR TARGET[] = L"chrome.exe";
@@ -78,10 +82,12 @@ void *memset(void *dst, int c, SIZE_T n) {
     return dst;
 }
 
-static void fix_process(DWORD pid) {
-    HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-    if (!h) return;
+// 찾아 둔 크롬 프로세스 (핸들을 열어 두고 재사용해서 매번 찾지 않아도 됨)
+static HANDLE g_handle[MAX_PROCS];
+static DWORD g_pid[MAX_PROCS];
+static int g_count = 0;
 
+static void fix(HANDLE h) {
     // 효율성 모드(EcoQoS) 끄기: "실행 속도 제한을 직접 관리하고, 제한은 끈다"
     PROCESS_POWER_THROTTLING_STATE s;
     s.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
@@ -92,10 +98,15 @@ static void fix_process(DWORD pid) {
     // 효율성 모드는 우선순위도 "낮음(유휴)"으로 내리므로 보통으로 되돌림
     if (GetPriorityClass(h) == IDLE_PRIORITY_CLASS)
         SetPriorityClass(h, NORMAL_PRIORITY_CLASS);
-
-    CloseHandle(h);
 }
 
+static int known(DWORD pid) {
+    for (int i = 0; i < g_count; i++)
+        if (g_pid[i] == pid) return 1;
+    return 0;
+}
+
+// 새로 생긴 크롬 프로세스를 목록에 추가
 static void scan(void) {
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snap == INVALID_HANDLE_VALUE) return;
@@ -104,11 +115,33 @@ static void scan(void) {
     pe.dwSize = sizeof(pe);
     if (Process32FirstW(snap, &pe)) {
         do {
-            if (lstrcmpiW(pe.szExeFile, TARGET) == 0)
-                fix_process(pe.th32ProcessID);
+            if (g_count >= MAX_PROCS) break;
+            if (lstrcmpiW(pe.szExeFile, TARGET) != 0 || known(pe.th32ProcessID)) continue;
+            HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE,
+                                   0, pe.th32ProcessID);
+            if (!h) continue;
+            g_handle[g_count] = h;
+            g_pid[g_count] = pe.th32ProcessID;
+            g_count++;
+            fix(h);
         } while (Process32NextW(snap, &pe));
     }
     CloseHandle(snap);
+}
+
+// 목록의 크롬 프로세스마다 효율성 모드 끄기, 종료된 프로세스는 목록에서 뺌
+static void fix_all(void) {
+    for (int i = 0; i < g_count;) {
+        if (WaitForSingleObject(g_handle[i], 0) != WAIT_TIMEOUT) {
+            CloseHandle(g_handle[i]);
+            g_count--;
+            g_handle[i] = g_handle[g_count];
+            g_pid[i] = g_pid[g_count];
+            continue;
+        }
+        fix(g_handle[i]);
+        i++;
+    }
 }
 
 void Start(void) {
@@ -125,9 +158,10 @@ void Start(void) {
     HANDLE quit = CreateEventW(0, 1, 0, EVENT_NAME);
     if (!quit) ExitProcess(1);
 
-    for (;;) {
-        scan();
-        if (WaitForSingleObject(quit, CHECK_INTERVAL_MS) == WAIT_OBJECT_0) break;
+    for (unsigned tick = 0;; tick++) {
+        if (tick % SCAN_EVERY_TICKS == 0) scan();
+        fix_all();
+        if (WaitForSingleObject(quit, FIX_INTERVAL_MS) == WAIT_OBJECT_0) break;
     }
     CloseHandle(quit);
     ExitProcess(0);
