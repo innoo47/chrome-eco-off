@@ -1,0 +1,16 @@
+LIBRARY kernel32.dll
+EXPORTS
+  CreateToolhelp32Snapshot
+  Process32FirstW
+  Process32NextW
+  OpenProcess
+  CloseHandle
+  SetProcessInformation
+  GetPriorityClass
+  SetPriorityClass
+  CreateEventW
+  OpenEventW
+  SetEvent
+  WaitForSingleObject
+  lstrcmpiW
+  ExitProcess
