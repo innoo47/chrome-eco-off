@@ -16,3 +16,6 @@ EXPORTS
   ExitProcess
   LoadLibraryW
   GetProcAddress
+  GetModuleFileNameW
+  GetCommandLineW
+  CreateThread
