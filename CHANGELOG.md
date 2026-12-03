@@ -2,6 +2,14 @@
 
 이 프로젝트의 버전별 변경 사항입니다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를 따릅니다.
 
+## [1.3.0] - 2026-12-03
+
+### 추가
+- 직접 실행하면 "켜졌어요" 창으로 알려 줌 (창이 떠 있는 동안에도 효율성 모드 끄기는 바로 동작)
+- 윈도우 시작 시 자동 실행 등록: 처음 실행할 때 자동으로 켤지 묻고, 등록하면 부팅 때 알림 없이 조용히 켜짐
+- 종료할 때 자동 실행도 해제할지 물어봄
+- exe를 다른 폴더로 옮긴 뒤 실행하면 자동 실행 경로를 새 위치로 바꿀지 물어봄
+
 ## [1.2.0] - 2026-12-03
 
 ### 개선
@@ -26,6 +34,7 @@
 - 창 없이 백그라운드에서 동작, 한 번 더 실행하면 종료 여부를 묻는 기능
 - 헤더/SDK 없이 `clang` + `lld-link`로 빌드하는 3KB 실행 파일
 
+[1.3.0]: https://github.com/innoo47/chrome-eco-off/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/innoo47/chrome-eco-off/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/innoo47/chrome-eco-off/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/innoo47/chrome-eco-off/releases/tag/v1.0.0
