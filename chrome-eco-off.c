@@ -50,7 +50,11 @@ IMPORT BOOL SetEvent(HANDLE h);
 IMPORT DWORD WaitForSingleObject(HANDLE h, DWORD ms);
 IMPORT int lstrcmpiW(const WCHAR *a, const WCHAR *b);
 IMPORT void ExitProcess(UINT code);
-IMPORT int MessageBoxW(HWND hwnd, const WCHAR *text, const WCHAR *caption, UINT type);
+IMPORT HANDLE LoadLibraryW(const WCHAR *name);
+IMPORT void *GetProcAddress(HANDLE module, const char *name);
+
+// 메시지 창은 두 번째 실행 때만 필요하므로 user32.dll은 그때만 불러온다 (평소 메모리 절약)
+typedef int (*MessageBoxW_t)(HWND hwnd, const WCHAR *text, const WCHAR *caption, UINT type);
 
 #define TH32CS_SNAPPROCESS 0x00000002
 #define PROCESS_SET_INFORMATION 0x0200
@@ -148,8 +152,10 @@ void Start(void) {
     // 이미 실행 중이면 끌지 물어보고 종료
     HANDLE existing = OpenEventW(EVENT_MODIFY_STATE, 0, EVENT_NAME);
     if (existing) {
-        if (MessageBoxW(0, L"크롬 효율성 모드 끄기가 이미 실행 중이에요.\n종료할까요?",
-                        L"크롬 효율성 모드 끄기", MB_YESNO | MB_ICONQUESTION) == IDYES)
+        HANDLE user32 = LoadLibraryW(L"user32.dll");
+        MessageBoxW_t msgBox = user32 ? (MessageBoxW_t)GetProcAddress(user32, "MessageBoxW") : 0;
+        if (msgBox && msgBox(0, L"크롬 효율성 모드 끄기가 이미 실행 중이에요.\n종료할까요?",
+                             L"크롬 효율성 모드 끄기", MB_YESNO | MB_ICONQUESTION) == IDYES)
             SetEvent(existing);
         CloseHandle(existing);
         ExitProcess(0);
