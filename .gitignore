@@ -2,7 +2,18 @@
 *.exe
 *.obj
 *.lib
+*.exp
+*.pdb
+*.ilk
+
+# 로그
+*.log
 
 # IDE
 .idea/
 .vscode/
+
+# OS가 자동으로 만드는 파일
+Thumbs.db
+desktop.ini
+.DS_Store
